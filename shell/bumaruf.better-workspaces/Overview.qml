@@ -416,7 +416,17 @@ Item {
       required property var modelData
       screen: modelData
 
-      readonly property var monitor: Hyprland.monitorFor(modelData)
+      // Looked up in the model rather than with Hyprland.monitorFor(): that is a
+      // plain call, read once, and it answers null when the shell starts before
+      // Hyprland's monitor list has arrived. The panel then stayed without a
+      // monitor for the whole session: wrong workspaces, no keyboard focus.
+      readonly property var monitor: {
+        var monitors = Hyprland.monitors.values
+        for (var i = 0; i < monitors.length; i++) {
+          if (monitors[i].name === modelData.name) return monitors[i]
+        }
+        return null
+      }
       readonly property bool focusedMonitor: monitor !== null && Hyprland.focusedMonitor === monitor
       readonly property int slot: monitor && monitor.activeWorkspace && monitor.activeWorkspace.id > 0
         ? Math.floor(monitor.activeWorkspace.id / root.stride)
@@ -696,13 +706,30 @@ Item {
                   property point pressPoint
                   property bool dragging: false
 
-                  onEntered: if (!root.dragWorkspace) root.selected = thumb.modelData
+                  // Hovering selects, but only once the pointer moves: the
+                  // overview opening under a resting pointer is not a choice,
+                  // and would replace the active workspace as the selection.
+                  property point enterPoint
+                  property bool hoverMoved: false
+
+                  onEntered: {
+                    enterPoint = Qt.point(mouseX, mouseY)
+                    hoverMoved = false
+                  }
                   onPressed: function(mouse) {
                     pressPoint = Qt.point(mouse.x, mouse.y)
                     dragging = false
                   }
                   onPositionChanged: function(mouse) {
-                    if (!pressed) return
+                    if (!pressed) {
+                      if (!hoverMoved) {
+                        var hx = mouse.x - enterPoint.x
+                        var hy = mouse.y - enterPoint.y
+                        hoverMoved = hx * hx + hy * hy > 9
+                      }
+                      if (hoverMoved && !root.dragWorkspace) root.selected = thumb.modelData
+                      return
+                    }
                     var dx = mouse.x - pressPoint.x
                     var dy = mouse.y - pressPoint.y
                     if (!dragging && dx * dx + dy * dy > 64 && !thumb.isEmpty) {

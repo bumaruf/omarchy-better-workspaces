@@ -30,6 +30,7 @@ Then set your monitor order in `~/.config/hypr/workspaces.lua`.
 | `SUPER + TAB`, `SUPER + scroll` | Next / previous workspace |
 | `SUPER + CTRL + TAB` | Former workspace |
 | `SUPER + CTRL + ALT + UP / DOWN` | Move the current workspace up / down the list |
+| `SUPER + SHIFT + ALT + arrows` | Move the current workspace's windows to the monitor in that direction |
 
 
 
