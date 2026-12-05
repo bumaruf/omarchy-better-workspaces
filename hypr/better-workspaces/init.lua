@@ -380,6 +380,19 @@ function M.move_window_step(direction)
   M.move_window(active_logical() + direction, true)
 end
 
+-- Move the active workspace's slice to the monitor in a direction ("l", "r",
+-- "u", "d"). It keeps its logical number there when that one is free;
+-- normalize_slots gives it the matching id.
+function M.move_workspace_to_monitor(direction)
+  local workspace = hl.get_active_workspace()
+  local target = hl.get_monitor(direction)
+  if not is_normal(workspace) or not target then
+    return
+  end
+  hl.dispatch(hl.dsp.workspace.move({ monitor = target.name }))
+  M.schedule_reconcile()
+end
+
 -- Give a workspace that sits on the wrong monitor (dragged across, or left
 -- behind when a monitor was unplugged) an id that matches where it is now.
 local function normalize_slots(taken)
@@ -532,6 +545,9 @@ local function bind_keys()
     "SUPER + CTRL + " .. next_key,
     "SUPER + CTRL + SHIFT + " .. prev_key,
     "SUPER + CTRL + SHIFT + " .. next_key,
+    -- Omarchy 4.6 binds these as "Move window to monitor", in this mod order.
+    "SUPER + SHIFT + CTRL + " .. prev_key,
+    "SUPER + SHIFT + CTRL + " .. next_key,
     "SUPER + TAB",
     "SUPER + SHIFT + TAB",
     "SUPER + CTRL + TAB",
@@ -560,6 +576,16 @@ local function bind_keys()
   o.bind("SUPER + CTRL + ALT + " .. prev_key, "Move workspace up the list", function() M.move_workspace_step(-1) end)
   o.bind("SUPER + CTRL + ALT + " .. next_key, "Move workspace down the list", function() M.move_workspace_step(1) end)
 
+  -- Omarchy 4.6 binds these to its per-monitor version, which renumbers the
+  -- workspace into the target monitor's block of ten (11-20, ...), ids that
+  -- mean another logical workspace here.
+  for key, direction in pairs({ LEFT = "l", RIGHT = "r", UP = "u", DOWN = "d" }) do
+    hl.unbind("SUPER + SHIFT + ALT + " .. key)
+    o.bind("SUPER + SHIFT + ALT + " .. key, "Move workspace to " .. key:lower() .. " monitor", function()
+      M.move_workspace_to_monitor(direction)
+    end)
+  end
+
   if cfg.overview_key then
     hl.unbind(cfg.overview_key)
     o.bind(cfg.overview_key, "Workspace overview", "omarchy-shell shell toggle " .. cfg.plugin_id .. " '{}'")
@@ -581,6 +607,15 @@ function M.setup(options)
 
   if live then
     apply_rules()
+  end
+
+  -- Omarchy 4.6 ships per-monitor workspaces (default/hypr/monitor-workspaces.lua)
+  -- that give each monitor a block of ten ids and renumber anything outside it
+  -- on every start, reload and monitor change. Our ids (slot * stride + n) fall
+  -- outside those blocks, so it would shuffle windows to other workspaces. Its
+  -- event handlers look `reconcile` up on the table at call time.
+  if o.workspaces then
+    o.workspaces.reconcile = function() end
   end
 
   if cfg.animation then
